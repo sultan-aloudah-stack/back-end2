@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f4f7fb">
+  <title>Back-end Guide | Task Manager</title>
+  <style>
+    :root {
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #17243a;
+      background: #f4f7fb;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 40px 18px 64px; line-height: 1.65; }
+    main { width: min(100%, 960px); margin: 0 auto; }
+    header { margin-bottom: 24px; }
+    h1 { margin: 0; color: #17243a; font-size: clamp(2rem, 5vw, 2.8rem); letter-spacing: -.04em; line-height: 1.15; }
+    header p { max-width: 760px; margin: 12px 0 20px; color: #61718a; }
+    h2 { margin: 0 0 12px; color: #214f9e; font-size: 1.3rem; }
+    h3 { margin: 22px 0 8px; color: #273f61; font-size: 1rem; }
+    p { margin: 9px 0; }
+    .back-link, button { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; border: 0; border-radius: 8px; padding: 9px 15px; color: #fff; background: #2459c4; font: inherit; font-weight: 750; text-decoration: none; cursor: pointer; }
+    .back-link:hover, button:hover { background: #19499f; }
+    button:disabled { cursor: wait; opacity: .7; }
+    a { color: #2459c4; }
+    details { margin: 12px 0; border: 1px solid #e1e9f3; border-radius: 12px; background: #fff; box-shadow: 0 8px 26px rgba(30, 55, 90, .045); }
+    summary { padding: 17px 20px; color: #203b63; font-weight: 800; cursor: pointer; }
+    details[open] summary { border-bottom: 1px solid #eaf0f6; }
+    .content { padding: 8px 20px 20px; }
+    .content > :first-child { margin-top: 8px; }
+    .table-wrap { overflow-x: auto; margin: 14px 0; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { min-width: 130px; padding: 10px 12px; border: 1px solid #e2e9f2; vertical-align: top; }
+    th { color: #294b82; background: #f1f5fb; }
+    code, pre { font-family: "Cascadia Code", Consolas, monospace; }
+    code { padding: 2px 5px; border-radius: 4px; background: #edf2f8; font-size: .92em; }
+    pre { overflow-x: auto; margin: 10px 0; padding: 15px; border-radius: 9px; color: #e8eef8; background: #152238; font-size: .88rem; line-height: 1.55; }
+    .callout { margin: 14px 0; padding: 12px 14px; border-left: 4px solid #4d7ed1; border-radius: 5px; background: #eef4fd; }
+    .api-result { min-height: 74px; margin-top: 14px; padding: 14px; border: 1px solid #dfe7f1; border-radius: 9px; background: #f7f9fc; }
+    .api-result pre { margin-bottom: 0; }
+    .status { margin: 0 0 8px; color: #214f9e; font-weight: 800; }
+    .resource-list li { margin: 7px 0; }
+    @media (max-width: 600px) {
+      body { padding: 28px 12px 44px; }
+      .content { padding-inline: 14px; }
+      summary { padding-inline: 14px; }
+      th, td { min-width: 115px; padding: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Introduction to the Back-end</h1>
+      <p>This guide follows one task from the browser through an HTTP API into server-managed persistent storage. Expand a section to explore the architecture, request cycle, security decisions, and user experience.</p>
+      <a class="back-link" href="/">Back to Live App</a>
+    </header>
+
+    <details open>
+      <summary>1. Stack Choices and Database Trade-offs</summary>
+      <div class="content">
+        <h3>Why Node.js and Express?</h3>
+        <p>Node.js runs JavaScript on the server, so the browser client and API can share one language and common JSON conventions. Its event-driven I/O model is a practical fit for a small app that spends most of its time reading and writing data. Express provides familiar routing, middleware, JSON parsing, static file serving, and error handling without imposing a large application structure.</p>
+        <p>Next.js is a strong choice when server rendering, routing conventions, and a broader React application framework are useful, but those features are not required for this small static client plus REST API. Bun offers a fast JavaScript runtime and built-in tooling, but choosing Node.js here prioritizes its mature ecosystem and broad deployment support rather than runtime novelty or benchmarks.</p>
+
+        <h3>JSON file versus a relational database</h3>
+        <p>A JSON document is easy to inspect, has no database service to provision, and is suitable for a single-process learning project with a small task collection. This app serializes its in-process task mutations so simultaneous requests handled by one server do not overwrite each other's changes.</p>
+        <p>That simplicity has limits: a local file does not offer multi-process coordination, transactional crash recovery, indexes, access controls, or robust multi-instance write handling. Run one server process against this file. PostgreSQL is a better production choice for multiple users, concurrent requests, relational queries, backups, and transactional integrity. SQLite provides relational constraints and transactions in a compact embedded database and is a sensible step up for a single-host application. Moving to either requires a schema and migrations, but the REST API can remain stable.</p>
+
+        <h3>Assumptions corrected during implementation</h3>
+        <p>A minimal starter implementation can appear complete while silently relying on assumptions that do not hold for a back-end app. The corrected design does not treat browser-side checks as security, does not assume every patch is only a completion toggle, and does not render task text as HTML. It also distinguishes a successful create response (<code>201 Created</code>) from reads and updates (<code>200 OK</code>), validates persisted input on the server, and reports network or API failures instead of treating them as success.</p>
+        <p>The JSON file is a learning persistence layer, not a distributed database. The configured <code>APP_SECRET</code> is an example of a server-only environment value; this app has no authentication or feature that consumes it, so it must not be mistaken for active encryption or authorization.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>2. Browser and Server Boundary Map</summary>
+      <div class="content">
+        <p>A back-end boundary is a responsibility boundary: browser state is not trusted just because it came from this UI, and a value is not secret merely because JavaScript does not display it.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Boundary class</th><th>Examples in this app</th><th>Where it belongs</th><th>Trust and exposure</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Shared</td><td>Task JSON shape, route paths, status codes, and task titles</td><td>API contract is shared; the browser sends requests and the server defines accepted data</td><td>Visible to the browser. Always validate incoming values.</td></tr>
+              <tr><td>Persistent</td><td>Task array in <code>tasks.json</code></td><td>Server filesystem; the browser reads and changes it through the API</td><td>Survives server restarts, but local-file storage is not a backup or multi-user database.</td></tr>
+              <tr><td>Trusted</td><td>Server-side validation, route logic, and storage writes</td><td>Server process</td><td>Only server checks can enforce the API's data rules. Client validation improves usability, not trust.</td></tr>
+              <tr><td>Secret</td><td><code>APP_SECRET</code> and future private credentials</td><td>Server environment, excluded from version control</td><td>Never send to the browser or log it. The example secret is configured but unused by this app.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+
+    <details>
+      <summary>3. HTTP Request, Response, and JSON Cycle</summary>
+      <div class="content">
+        <p>The browser serializes a JavaScript value to JSON, sends it with an HTTP method and headers, and receives a status plus a JSON response. The server parses that body, validates it, updates persistent storage, then sends a response the browser can use to update the screen.</p>
+        <h3>Annotated create request</h3>
+        <pre><code>POST /api/tasks HTTP/1.1
+Host: localhost:3000
+Content-Type: application/json
+Accept: application/json
+
+{"title":"Prepare the project demo"}</code></pre>
+        <p><code>POST</code> asks the server to create a resource. The URL selects the tasks collection. <code>Content-Type</code> tells the server how to parse the body. The JSON body contains untrusted user input. A successful response includes the newly assigned ID and initial completion state.</p>
+        <pre><code>HTTP/1.1 201 Created
+Content-Type: application/json
+
+{"id":"server-generated-id","title":"Prepare the project demo","completed":false}</code></pre>
+        <h3>Route and status reference</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Request</th><th>Success response</th><th>Other relevant responses</th></tr></thead>
+            <tbody>
+              <tr><td><code>GET /api/tasks</code></td><td><code>200 OK</code> with a JSON array</td><td><code>429</code> rate limit; <code>500</code> storage or unexpected server failure</td></tr>
+              <tr><td><code>POST /api/tasks</code></td><td><code>201 Created</code> with the created task</td><td><code>400</code> invalid or empty title; <code>429</code> rate limit; <code>500</code> server failure</td></tr>
+              <tr><td><code>PATCH /api/tasks/:id</code></td><td><code>200 OK</code> with the updated task</td><td><code>400</code> invalid update; <code>404</code> missing task; <code>429</code> rate limit; <code>500</code> server failure</td></tr>
+              <tr><td><code>DELETE /api/tasks/:id</code></td><td><code>200 OK</code> with a confirmation message</td><td><code>404</code> missing task; <code>429</code> rate limit; <code>500</code> server failure</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p><code>400 Bad Request</code> means the request data is invalid. <code>404 Not Found</code> means the requested task does not exist. <code>413 Payload Too Large</code> means the JSON body exceeds the 16 KB parser limit. <code>429 Too Many Requests</code> means this client's API rate limit is exceeded. <code>500 Internal Server Error</code> is a generic response for an unexpected server-side failure; implementation details and secrets are not returned.</p>
+        <h3>Try the live API</h3>
+        <p>This test sends a real same-origin <code>fetch('/api/tasks')</code> request. The status and body below come from the running server, including any error response.</p>
+        <button id="runTest" type="button">Run Live API Test</button>
+        <div id="apiResult" class="api-result" aria-live="polite">
+          <p>Run the test to see the HTTP status and JSON response.</p>
+        </div>
+      </div>
+    </details>
+
+    <details>
+      <summary>4. Security Audit and Fixes</summary>
+      <div class="content">
+        <ul>
+          <li><strong>Server-side validation:</strong> create and edit requests require a string title that is not blank after trimming and is no longer than 200 characters. Completion updates require a boolean. Invalid bodies receive <code>400</code>, even if a browser bypasses its own form checks.</li>
+          <li><strong>XSS-safe rendering:</strong> task titles are added with DOM nodes and <code>textContent</code>, never inserted as user-controlled HTML. A title such as <code>&lt;img src=x onerror=alert(1)&gt;</code> is displayed as text.</li>
+          <li><strong>Rate limiting:</strong> API requests are counted by client IP in a fixed 15-minute window. Requests above the limit receive <code>429</code> and a <code>Retry-After</code> header. A production deployment behind a proxy must configure trusted proxy handling carefully so client IPs cannot be spoofed.</li>
+          <li><strong>Safe error handling:</strong> unexpected failures are logged on the server while clients receive a generic <code>500</code> response. Malformed JSON receives a clear <code>400</code> response instead of a stack trace.</li>
+          <li><strong>Environment secrets:</strong> <code>.env</code> holds local values and is excluded by <code>.gitignore</code>. <code>.env.example</code> documents the required keys with a placeholder. <code>tasks.json</code> and <code>node_modules/</code> are also ignored. Real deployment credentials should be supplied through the hosting platform's secret manager, not committed.</li>
+        </ul>
+        <div class="callout"><strong>Production note:</strong> This learning app has no login, user ownership, TLS configuration, or database backup. Do not expose it as a multi-user production service without adding those controls and replacing or hardening local-file persistence.</div>
+      </div>
+    </details>
+
+    <details>
+      <summary>5. User Experience Impact</summary>
+      <div class="content">
+        <p>With browser-only <code>localStorage</code>, data is tied to one browser profile and device. A server-backed app adds a network round trip, so the interface now communicates that work explicitly instead of pretending data is instantly available.</p>
+        <ul>
+          <li><strong>Loading:</strong> a loading banner is shown while the initial API request is in flight.</li>
+          <li><strong>Empty:</strong> a helpful empty state appears when the server returns an empty array.</li>
+          <li><strong>Error:</strong> an alert banner communicates connection, validation, and server errors so users can retry or correct input.</li>
+          <li><strong>Persistence:</strong> successful mutations are written by the server to <code>tasks.json</code>, so they remain after a process restart.</li>
+          <li><strong>Multiple devices:</strong> every client using the same server can read the same data, unlike per-browser local storage. This demo does not include authentication or user-specific task lists, so its shared tasks are not private.</li>
+        </ul>
+        <p>For more detail, see the official <a href="https://expressjs.com/" target="_blank" rel="noopener noreferrer">Express documentation</a>, <a href="https://nodejs.org/en/learn" target="_blank" rel="noopener noreferrer">Node.js learning resources</a>, and <a href="https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch" target="_blank" rel="noopener noreferrer">MDN Fetch guide</a>.</p>
+      </div>
+    </details>
+  </main>
+
+  <script>
+    const runTestButton = document.getElementById('runTest');
+    const apiResult = document.getElementById('apiResult');
+
+    runTestButton.addEventListener('click', async () => {
+      runTestButton.disabled = true;
+      apiResult.replaceChildren();
+      const progress = document.createElement('p');
+      progress.textContent = 'Requesting /api/tasks...';
+      apiResult.append(progress);
+
+      try {
+        const response = await fetch('/api/tasks', {
+          headers: { Accept: 'application/json' }
+        });
+        const responseText = await response.text();
+        let responseBody;
+        try {
+          responseBody = JSON.parse(responseText);
+        } catch {
+          responseBody = responseText || '(empty response body)';
+        }
+
+        const status = document.createElement('p');
+        status.className = 'status';
+        status.textContent = `HTTP ${response.status} ${response.statusText}`;
+        const body = document.createElement('pre');
+        const formattedBody = document.createElement('code');
+        formattedBody.textContent = typeof responseBody === 'string'
+          ? responseBody
+          : JSON.stringify(responseBody, null, 2);
+        body.append(formattedBody);
+        apiResult.replaceChildren(status, body);
+      } catch (error) {
+        const message = document.createElement('p');
+        message.textContent = `Network error: ${error.message}`;
+        apiResult.replaceChildren(message);
+      } finally {
+        runTestButton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
