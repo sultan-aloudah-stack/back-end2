@@ -1,0 +1,14 @@
+{
+  "name": "full-stack-task-manager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A persistent full-stack task manager built with Node.js and Express.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "express": "^5.3.0"
+  }
+}
